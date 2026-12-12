@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>Bo‘sh vaqtlar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--pink:#ff4d94;--soft:#fff0f6;--line:#ffd0e3;--tx:#3a2030;--mut:#a47b90}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding-top:env(safe-area-inset-top,0)}
+.app{max-width:440px;margin:0 auto;padding:20px 16px 40px}
+.eyebrow{font-size:12px;letter-spacing:.18em;color:var(--pink);font-weight:700}
+.head{display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px}
+h1{font-size:25px;margin:0}
+.logo{width:48px;height:48px;border-radius:14px;background:var(--pink);color:#fff;display:grid;place-items:center;font-weight:800}
+.sub{color:var(--mut);font-size:14px;margin:0 0 16px}
+.tabs{display:flex;gap:6px;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:6px;margin-bottom:14px}
+.tab{flex:1;border:0;background:none;color:var(--mut);padding:11px 4px;border-radius:12px;font-size:13px;font-weight:600;cursor:pointer}
+.tab.on{background:var(--pink);color:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.chip{flex:none;border:1px solid var(--line);background:#fff;color:var(--tx);padding:9px 16px;border-radius:999px;font-size:13px;cursor:pointer}
+.chip.on{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+h2{font-size:17px;margin:6px 0 12px;display:flex;justify-content:space-between}
+h2 small{color:var(--mut);font-size:12px;font-weight:400}
+.card{background:#fff;border:1px solid var(--line);border-left:4px solid var(--pink);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 4px 14px rgba(255,77,148,.08)}
+.top{display:flex;justify-content:space-between;align-items:center}
+.tag{font-size:11px;padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--pink)}
+.off{color:var(--pink);font-weight:700;font-size:13px}
+.name{font-size:18px;font-weight:700;margin:10px 0 2px}
+.meta{color:var(--mut);font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:12px}
+.old{text-decoration:line-through;color:var(--mut);font-size:12px}
+.new{font-size:21px;font-weight:800;color:var(--pink)}
+.btn{border:0;border-radius:14px;padding:14px 16px;background:var(--pink);color:#fff;font-weight:700;font-size:14px;cursor:pointer;min-width:140px}
+.btn:disabled{background:var(--line);color:var(--mut)}
+.btn.ghost{background:#fff;color:var(--pink);border:1px solid var(--pink)}
+.btn.full{width:100%;margin-top:10px}
+.empty{color:var(--mut);text-align:center;padding:40px 0}
+.box{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:16px}
+input{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;font-size:16px;margin-top:10px;color:var(--tx);background:#fff}
+#msg{color:var(--pink);font-size:13px;min-height:18px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="eyebrow">BO‘SH VAQT</div>
+  <div class="head"><h1>Bo‘sh vaqtni ushlang</h1><div class="logo">BV</div></div>
+  <p class="sub">Bekor qilingan vaqtlar chegirma bilan</p>
+  <div id="view"></div>
+</div>
+<script>
+// Render'dagi backend manzili (deploydan keyin o‘zgartiring):
+var API="https://salon-booking-api.onrender.com";
+var tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand()}
+var INIT=(tg&&tg.initData)||"";
+var tab="free",cat="Barchasi",slots=[],mine=[],svcs=[],me=null,view=document.getElementById("view");
+function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function f(x){return String(x).replace(/\B(?=(\d{3})+$)/g," ")+" so‘m"}
+function pct(s){return Math.round((1-s.new_price/s.old_price)*100)}
+function api(path,method,body){
+  return fetch(API+path,{method:method||"GET",headers:{"Content-Type":"application/json","X-Init-Data":INIT},body:body?JSON.stringify(body):undefined})
+  .then(function(r){return r.json().catch(function(){return{}}).then(function(d){if(!r.ok){var e=new Error(d.detail||"Xatolik");e.status=r.status;throw e}return d})});
+}
+function note(t,btn){view.innerHTML='<div class="empty">'+esc(t)+'</div>'+(btn?'<button class="btn full" id="retry">'+btn+'</button>':'');var r=document.getElementById("retry");if(r)r.onclick=start}
+function nowLocal(){var d=new Date(),p=function(n){return(n<10?"0":"")+n};return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())}
+function card(s,m){
+  var b=m?'<button class="btn ghost" data-cancel="'+s.id+'">Bekor qilish</button>':'<button class="btn" data-book="'+s.id+'">⚡ Band qilish</button>';
+  return '<div class="card"><div class="top"><span class="tag">'+esc(s.cat)+'</span><span class="off">-'+pct(s)+'%</span></div><div class="name">'+esc(s.name)+'</div><div class="meta">'+esc(s.org)+' · '+esc(s.when_text)+'</div><div class="row"><div><div class="old">'+f(s.old_price)+'</div><div class="new">'+f(s.new_price)+'</div></div>'+b+'</div></div>';
+}
+function render(){
+  var h='<div class="tabs"><button class="tab'+(tab==="free"?" on":"")+'" data-t="free">✨ Bo‘sh vaqtlar</button><button class="tab'+(tab==="svc"?" on":"")+'" data-t="svc">💇 Servislar</button><button class="tab'+(tab==="mine"?" on":"")+'" data-t="mine">📅 Bronlarim</button></div>';
+  if(tab==="free"){
+    var now=nowLocal(),up=slots.filter(function(s){return s.starts_at>=now});
+    var cats=["Barchasi"].concat(up.map(function(s){return s.cat}).filter(function(c,i,a){return a.indexOf(c)===i}));
+    if(cats.indexOf(cat)<0)cat="Barchasi";
+    var list=up.filter(function(s){return cat==="Barchasi"||s.cat===cat});
+    h+='<div class="chips">'+cats.map(function(x){return '<button class="chip'+(x===cat?" on":"")+'" data-c="'+esc(x)+'">'+esc(x)+'</button>'}).join("")+'</div>';
+    h+='<h2>✨ Hozir bo‘shagan vaqtlar<small>'+list.length+' ta</small></h2>'+(list.map(function(s){return card(s,false)}).join("")||'<div class="empty">Hozircha bo‘sh vaqt yo‘q</div>');
+  }else if(tab==="svc"){
+    h+='<h2>💇 Barcha servislar<small>'+svcs.length+' ta</small></h2>'+(svcs.map(function(s){return '<div class="card"><div class="top"><span class="tag">'+esc(s.cat)+'</span><span class="off">'+(s.free?s.free+' ta bo‘sh':'bo‘sh vaqt yo‘q')+'</span></div><div class="name">'+esc(s.name)+'</div><div class="meta">'+esc(s.org)+'</div></div>'}).join("")||'<div class="empty">Servislar yo‘q</div>');
+  }else{
+    h+='<h2>📅 Mening bronlarim<small>'+mine.length+' ta</small></h2>'+(mine.map(function(s){return card(s,true)}).join("")||'<div class="empty">Hozircha bron yo‘q</div>');
+  }
+  view.innerHTML=h;
+}
+function load(){
+  return Promise.all([api("/api/slots"),api("/api/my"),api("/api/services")]).then(function(r){slots=r[0];mine=r[1];svcs=r[2];render()})
+  .catch(function(e){if(e.status===401)note("Ilovani Telegram bot orqali oching.");else note("Serverga ulanib bo‘lmadi. Server uyg‘onayotgan bo‘lishi mumkin.","Qayta urinish")});
+}
+function phoneForm(){
+  view.innerHTML='<div class="box"><b>Telefon raqamingiz</b><div class="meta" style="margin-top:4px">Bron qilganingizda tashkilot siz bilan bog‘lana olishi uchun kerak.</div>'+
+  (tg&&tg.requestContact?'<button class="btn full" id="share">📱 Telegramdagi raqamni yuborish</button>':'')+
+  '<input id="ph" type="tel" inputmode="tel" placeholder="+998 90 123 45 67"><button class="btn full ghost" id="save">Saqlash</button><div id="msg"></div></div>';
+  var m=document.getElementById("msg");
+  document.getElementById("save").onclick=function(){
+    api("/api/me/phone","POST",{phone:document.getElementById("ph").value}).then(function(){me.phone=1;return load()}).catch(function(e){m.textContent=e.message});
+  };
+  var sh=document.getElementById("share");
+  if(sh)sh.onclick=function(){tg.requestContact(function(ok){if(!ok)return;var n=0;(function poll(){api("/api/me").then(function(u){if(u.phone){me=u;load()}else if(++n<8)setTimeout(poll,1000)})})()})};
+}
+function start(){
+  if(!INIT){note("Bu ilova Telegram ichida ishlaydi. Botni oching va «Ilovani ochish» tugmasini bosing.");return}
+  note("Yuklanmoqda…");
+  api("/api/me").then(function(u){me=u;if(!u.phone)phoneForm();else load()})
+  .catch(function(e){if(e.status===401)note("Ilovani Telegram bot orqali oching.");else note("Serverga ulanib bo‘lmadi. Server uyg‘onayotgan bo‘lishi mumkin.","Qayta urinish")});
+}
+document.addEventListener("click",function(e){
+  var t=e.target.closest("[data-t]"),c=e.target.closest("[data-c]"),bk=e.target.closest("[data-book]"),cn=e.target.closest("[data-cancel]");
+  if(t){tab=t.dataset.t;render();return}
+  if(c){cat=c.dataset.c;render();return}
+  if(bk){bk.disabled=true;
+    api("/api/slots/"+bk.dataset.book+"/book","POST").then(function(){tab="mine";return load()})
+    .catch(function(er){bk.textContent=er.status===409?"Vaqt band bo‘ldi":"Xatolik";load()});return}
+  if(cn){
+    if(!cn.dataset.sure){cn.dataset.sure=1;cn.textContent="Aniq bekor qilaymi?";return}
+    cn.disabled=true;api("/api/slots/"+cn.dataset.cancel+"/cancel","POST").then(load).catch(load);
+  }
+});
+start();
+</script>
+</body>
+</html>

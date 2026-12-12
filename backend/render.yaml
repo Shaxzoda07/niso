@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: salon-booking-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPER_LOGIN
+        sync: false
+      - key: SUPER_PASS
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true

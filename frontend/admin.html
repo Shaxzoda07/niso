@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>Boshqaruv paneli</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--pink:#ff4d94;--soft:#fff0f6;--line:#ffd0e3;--tx:#3a2030;--mut:#a47b90}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{max-width:720px;margin:0 auto;padding:20px 16px 50px}
+h1{margin:0;font-size:24px}h3{margin:18px 0 8px}
+.eyebrow{font-size:12px;letter-spacing:.18em;color:var(--pink);font-weight:700}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 12px}
+.box{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff;color:var(--tx);margin-top:8px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.g .w{grid-column:1/3}
+button{border:0;border-radius:10px;padding:11px 14px;background:var(--pink);color:#fff;font-weight:700;cursor:pointer;font-size:14px}
+button.ghost{background:#fff;color:var(--pink);border:1px solid var(--pink)}
+button.full{width:100%;margin-top:10px}
+.tabs{display:flex;gap:6px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:5px;margin-bottom:6px}
+.tab{flex:1;background:none;color:var(--mut)}.tab.on{background:var(--pink);color:#fff}
+.item{border:1px solid var(--line);border-left:4px solid var(--pink);border-radius:14px;padding:12px;margin-bottom:10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--pink)}
+.st.b{background:var(--pink);color:#fff}
+.mut{color:var(--mut);font-size:13px}
+.ph{display:inline-block;margin-top:6px;padding:7px 12px;border-radius:10px;background:var(--soft);border:1px solid var(--line);font-weight:700;color:var(--tx);text-decoration:none}
+.act{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#msg{color:var(--pink);font-size:13px;margin-top:8px;min-height:18px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="eyebrow">BOSHQARUV PANELI</div>
+  <div id="view"></div>
+  <div id="msg"></div>
+</div>
+<script>
+// Render'dagi backend manzili:
+var API="https://salon-booking-api.onrender.com";
+var tok="",role="",org="",tab="slots",lrole="admin",services=[],view=document.getElementById("view"),msg=document.getElementById("msg");
+try{var sv=JSON.parse(sessionStorage.getItem("auth")||"null");if(sv){tok=sv.t;role=sv.r;org=sv.o}}catch(e){}
+function $(i){return document.getElementById(i)}
+function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function f(x){return String(x).replace(/\B(?=(\d{3})+$)/g," ")+" so‘m"}
+function say(t){msg.textContent=t||""}
+function call(path,method,body){
+  return fetch(API+path,{method:method||"GET",headers:{"Content-Type":"application/json","Authorization":"Bearer "+tok},body:body?JSON.stringify(body):undefined})
+  .then(function(r){return r.json().catch(function(){return{}}).then(function(d){
+    if(r.status===401&&tok){logout();say("Qaytadan kiring");throw new Error("auth")}
+    if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:"Maydonlarni to‘g‘ri to‘ldiring");return d})});
+}
+function fail(e){if(e.message!=="auth")say(e.name==="TypeError"?"Serverga ulanib bo‘lmadi. Server uyg‘onayotgan bo‘lishi mumkin, 30 soniyadan keyin urinib ko‘ring.":e.message)}
+function logout(){tok="";role="";try{sessionStorage.removeItem("auth")}catch(e){}render()}
+function head(t){return '<div class="head"><h1>'+esc(t)+'</h1><button class="ghost" data-a="out">Chiqish</button></div>'}
+function render(){
+  if(!tok){
+    view.innerHTML='<div class="head"><h1>Kirish</h1></div><div class="tabs"><button class="tab'+(lrole==="admin"?" on":"")+'" data-lr="admin">Admin</button><button class="tab'+(lrole==="super"?" on":"")+'" data-lr="super">Server egasi</button></div>'+
+    '<div class="box"><input id="lg" placeholder="Login" autocomplete="username"><input id="pw" type="password" placeholder="Parol" autocomplete="current-password"><button class="full" data-a="login">Kirish</button></div>';
+    $("pw").onkeydown=function(e){if(e.key==="Enter")doLogin()};return;
+  }
+  role==="super"?superV():adminV();
+}
+function doLogin(){
+  say("");call("/api/auth/login","POST",{role:lrole,login:$("lg").value,password:$("pw").value}).then(function(d){
+    tok=d.token;role=d.role;org=d.org;tab="slots";try{sessionStorage.setItem("auth",JSON.stringify({t:tok,r:role,o:org}))}catch(e){}
+    render();say("");
+  }).catch(fail);
+}
+// ---------- super admin ----------
+function superV(){
+  call("/api/super/admins").then(function(rows){
+    view.innerHTML=head("Server egasi")+'<div class="mut">Adminlarga kirish huquqini bering yoki oling</div>'+
+    '<div class="box"><b>Yangi admin</b><input id="o" placeholder="Tashkilot nomi (salon, klinika, avtoservis...)"><input id="l" placeholder="Admin logini (kamida 3 belgi)" autocomplete="off"><input id="p" placeholder="Admin paroli (kamida 6 belgi)" autocomplete="off"><button class="full" data-a="addadmin">➕ Admin yaratish</button></div>'+
+    '<h3>Adminlar ('+rows.length+')</h3>'+(rows.map(function(a){return '<div class="item"><b>'+esc(a.org)+'</b><div class="mut">Login: '+esc(a.login)+' · Servislar: '+a.services+'</div><div class="act"><button class="ghost" data-pw="'+a.id+'">Parolni almashtirish</button><button class="ghost" data-deladmin="'+a.id+'">Dostupni olish</button></div></div>'}).join("")||'<div class="mut">Hali admin yo‘q</div>');
+  }).catch(fail);
+}
+// ---------- admin ----------
+function adminV(){
+  var h=head(org)+'<div class="tabs"><button class="tab'+(tab==="slots"?" on":"")+'" data-tab="slots">📅 Vaqtlar</button><button class="tab'+(tab==="svc"?" on":"")+'" data-tab="svc">💇 Servislar</button></div>';
+  Promise.all([call("/api/admin/services"),call("/api/admin/slots")]).then(function(r){
+    services=r[0];var sl=r[1];
+    if(tab==="svc"){
+      h+='<div class="box"><b>Yangi servis</b><input id="sn" placeholder="Servis nomi (masalan: Soch turmagi)"><input id="sc" list="cl" placeholder="Turkum (Soch, Tirnoq, Avto, Klinika...)"><datalist id="cl"><option>Soch</option><option>Tirnoq</option><option>Yuz</option><option>Erkaklar</option><option>Avto</option><option>Klinika</option></datalist><button class="full" data-a="addsvc">➕ Servis qo‘shish</button></div>'+
+      (services.map(function(s){return '<div class="item"><div class="top"><div><b>'+esc(s.name)+'</b><div class="mut">'+esc(s.cat)+'</div></div><button class="ghost" data-delsvc="'+s.id+'">🗑</button></div></div>'}).join("")||'<div class="mut">Hali servis yo‘q</div>');
+    }else{
+      if(!services.length)h+='<div class="box mut">Avval «Servislar» bo‘limida servis qo‘shing.</div>';
+      else h+='<div class="box"><b>Bo‘sh vaqt qo‘shish</b><select id="vs">'+services.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join("")+'</select><input id="vw" type="datetime-local"><div class="g"><input id="vo" type="number" inputmode="numeric" placeholder="Oddiy narx"><input id="vn" type="number" inputmode="numeric" placeholder="Chegirmali narx"></div><button class="full" data-a="addslot">➕ Qo‘shish va mijozlarga xabar yuborish</button></div>';
+      h+='<h3>Barcha vaqtlar ('+sl.length+')</h3>'+(sl.map(function(x){var b=x.booked_by!=null;
+        return '<div class="item"><div class="top"><div><b>'+esc(x.name)+'</b><div class="mut">'+esc(x.when_text)+' · '+f(x.new_price)+'</div></div><span class="st'+(b?" b":"")+'">'+(b?"Band":"Bo‘sh")+'</span></div>'+
+        (b?'<div style="margin-top:8px">Mijoz: <b>'+esc(x.booked_name)+'</b></div><a class="ph" href="tel:'+esc((x.booked_phone||"").replace(/[^+\d]/g,""))+'">📞 '+esc(x.booked_phone||"raqam yo‘q")+'</a>':'')+
+        '<div class="act">'+(b?'<button class="ghost" data-adcancel="'+x.id+'">Bronni bekor qilish</button>':'')+'<button class="ghost" data-delslot="'+x.id+'">🗑 O‘chirish</button></div></div>'}).join("")||'<div class="mut">Hali vaqt yo‘q</div>');
+    }
+    view.innerHTML=h;
+  }).catch(fail);
+}
+function sure(b,txt){if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent=txt||"Aniqmi?";return false}
+function done(){say("");render()}
+document.addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;var d=b.dataset;
+  if(d.lr){lrole=d.lr;render();return}
+  if(d.tab){tab=d.tab;say("");render();return}
+  if(d.a==="out"){logout();return}
+  if(d.a==="login"){doLogin();return}
+  if(d.a==="addadmin"){call("/api/super/admins","POST",{org:$("o").value,login:$("l").value,password:$("p").value}).then(function(){done();say("Admin yaratildi")}).catch(fail);return}
+  if(d.pw){var np=prompt("Yangi parol (kamida 6 belgi):");if(np)call("/api/super/admins/"+d.pw+"/password","POST",{phone:np}).then(function(){say("Parol almashtirildi")}).catch(fail);return}
+  if(d.deladmin){if(sure(b,"Hamma ma’lumoti o‘chadi. Aniqmi?"))call("/api/super/admins/"+d.deladmin,"DELETE").then(done).catch(fail);return}
+  if(d.a==="addsvc"){call("/api/admin/services","POST",{name:$("sn").value,cat:$("sc").value}).then(done).catch(fail);return}
+  if(d.delsvc){if(sure(b,"Vaqtlari ham o‘chadi. Aniqmi?"))call("/api/admin/services/"+d.delsvc,"DELETE").then(done).catch(fail);return}
+  if(d.a==="addslot"){
+    var o=+$("vo").value,n=+$("vn").value;if(!$("vw").value||!o||!n){say("Sana va narxlarni kiriting");return}
+    b.disabled=true;call("/api/admin/slots","POST",{service_id:+$("vs").value,starts_at:$("vw").value,old_price:o,new_price:n}).then(function(){done();say("Bo‘sh vaqt e’lon qilindi")}).catch(function(er){b.disabled=false;fail(er)});return}
+  if(d.adcancel){if(sure(b,"Bekor qilaymi?"))call("/api/admin/slots/"+d.adcancel+"/cancel","POST").then(function(){done();say("Bron bekor qilindi, vaqt mijozlarga e’lon qilindi")}).catch(fail);return}
+  if(d.delslot){if(sure(b))call("/api/admin/slots/"+d.delslot,"DELETE").then(done).catch(fail);return}
+});
+render();
+</script>
+</body>
+</html>
